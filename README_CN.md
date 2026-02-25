@@ -6,13 +6,13 @@
 
 <p align="center">
   <strong>让 Claude Code 拥有跨会话的持久记忆。</strong><br/>
-  BM25 + 向量混合语义搜索 · LLM 驱动的结构化 · 4 通道检索（MCP + Hooks）
+  BM25 + 向量混合语义搜索 · LLM 驱动的结构化 · 多项目隔离
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/@alex900530/claude-persistent-memory"><img src="https://img.shields.io/npm/v/@alex900530/claude-persistent-memory?style=flat-square&color=cb3837" alt="npm"></a>
   <a href="https://github.com/MIMI180306/claude-persistent-memory/blob/main/LICENSE"><img src="https://img.shields.io/github/license/MIMI180306/claude-persistent-memory?style=flat-square&color=blue" alt="License"></a>
   <a href="https://github.com/MIMI180306/claude-persistent-memory/stargazers"><img src="https://img.shields.io/github/stars/MIMI180306/claude-persistent-memory?style=flat-square&color=yellow" alt="Stars"></a>
-  <a href="https://github.com/MIMI180306/claude-persistent-memory/issues"><img src="https://img.shields.io/github/issues/MIMI180306/claude-persistent-memory?style=flat-square" alt="Issues"></a>
   <a href="https://github.com/MIMI180306/claude-persistent-memory/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MIMI180306/claude-persistent-memory/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen?style=flat-square" alt="Node >= 18">
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey?style=flat-square" alt="Platform">
@@ -35,19 +35,73 @@
 
 ## 功能特性
 
-🧠 **混合搜索** — BM25 全文检索（FTS5）+ 向量语义相似度（sqlite-vec），融合排序
+**混合搜索** — BM25 全文检索（FTS5）+ 向量语义相似度（sqlite-vec），融合排序（0.7 向量 + 0.3 BM25）
 
-📡 **4 通道检索** — 拉取（MCP 工具按需调用）+ 推送（通过 Hooks 在用户输入、工具调用前后自动注入）
+**4 通道检索** — 拉取（MCP 工具按需调用）+ 推送（通过 Hooks 在用户输入、工具调用前后自动注入）
 
-🏗️ **LLM 结构化** — 记忆自动结构化为 `<what>/<when>/<do>/<warn>` XML 格式
+**LLM 结构化** — 记忆自动结构化为 `<what>/<when>/<do>/<warn>` XML 格式（Azure OpenAI）
 
-📦 **自动聚类** — 相似记忆自动分组，成熟聚类晋升为可复用的技能（Skill）
+**多项目隔离** — 单个共享的 Embedding 服务器按 `dataDir` 路由请求，每个项目独立数据库，互不干扰
 
-📊 **置信度评分** — 记忆通过验证反馈和使用频率动态调整置信度
+**自动聚类** — 相似记忆自动分组，成熟聚类合并为高置信度的合并记忆
 
-⏳ **时间衰减** — 按记忆类型配置半衰期（事实：90天，上下文：30天，技能：永不衰减）
+**置信度评分** — 记忆通过验证反馈和使用频率动态调整置信度
 
-🔒 **本地优先** — 所有数据存储在本地 SQLite，你的记忆永远不会离开你的设备
+**本地优先** — 所有数据存储在本地 SQLite，你的记忆永远不会离开你的设备
+
+## 快速开始
+
+### 安装
+
+```bash
+# 设置 Azure OpenAI 凭据（LLM 结构化必需）
+export AZURE_OPENAI_ENDPOINT="https://your-resource.openai.azure.com"
+export AZURE_OPENAI_KEY="your-api-key"
+
+# 在任意项目中安装
+npm install @alex900530/claude-persistent-memory
+```
+
+postinstall 脚本会自动：
+1. 生成 `.claude-memory.config.js`（项目配置）
+2. 配置 `.mcp.json`（MCP 服务器注册）
+3. 配置 `.claude/settings.json`（5 个生命周期 Hooks）
+4. 下载并验证 Embedding 模型（bge-m3，约 2GB）
+5. 通过 launchd/systemd 注册后台服务
+6. 更新 `.gitignore`
+
+在项目目录打开 Claude Code 即可使用记忆功能。
+
+> **提示**：Embedding 模型（约 2GB）在安装时下载并验证。如果下载中断或模型文件损坏，安装会失败。重新运行 `npm install` 即可重试。
+
+### 后续配置
+
+如果安装时未设置 Azure 凭据：
+
+```bash
+npx claude-persistent-memory
+```
+
+### 从源码安装
+
+<details>
+<summary>点击展开</summary>
+
+```bash
+git clone https://github.com/MIMI180306/claude-persistent-memory.git
+cd claude-persistent-memory
+npm install
+cp config.default.js config.js
+# 编辑 config.js 填入 Azure 凭据
+
+# 启动服务
+npm run embedding-server   # 终端 1
+npm run llm-server         # 终端 2
+```
+
+然后手动配置 `.mcp.json` 和 `.claude/settings.json`，详见[配置说明](#配置说明)。
+
+</details>
 
 ## 系统架构
 
@@ -66,101 +120,36 @@
 │  └────────┬──────────┘    └──────────────┬───────────────┘  │
 │           │                              │                  │
 │           └──────────┬───────────────────┘                  │
+│                      │  dataDir 路由                        │
 │                      ▼                                      │
-│  ┌─────────────────────────────────────────────────────────┐│
-│  │              SQLite + FTS5 + sqlite-vec                 ││
-│  │              (memory.db)                                ││
-│  └─────────────────────────────────────────────────────────┘│
-│                      ▲                                      │
-│           ┌──────────┴───────────────────┐                  │
-│           │                              │                  │
-│  ┌────────┴──────────┐    ┌──────────────┴───────────────┐  │
-│  │ 向量嵌入服务器     │    │ LLM 服务器                   │  │
-│  │ TCP :23811        │    │ TCP :23812                   │  │
-│  │ bge-m3 (1024维)   │    │ Azure OpenAI GPT-4.1        │  │
-│  └───────────────────┘    └──────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────────┐  │
+│  │          共享 Embedding 服务器 (TCP :23811)            │  │
+│  │          bge-m3 模型（跨项目共享）                     │  │
+│  │          数据库连接池（按 dataDir 分项目）              │  │
+│  └───────────────────────────────────────────────────────┘  │
+│                      │                                      │
+│       ┌──────────────┼──────────────┐                       │
+│       ▼              ▼              ▼                       │
+│  ┌─────────┐   ┌─────────┐   ┌─────────┐                   │
+│  │ 项目 A  │   │ 项目 B  │   │ 项目 C  │                    │
+│  │memory.db│   │memory.db│   │memory.db│                    │
+│  └─────────┘   └─────────┘   └─────────┘                   │
+│                                                             │
+│  ┌───────────────────────────────────────────────────────┐  │
+│  │          LLM 服务器 (TCP :23812)                      │  │
+│  │          Azure OpenAI GPT-4.1                         │  │
+│  └───────────────────────────────────────────────────────┘  │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-## 快速开始
+### 多项目支持
 
-### 1. 安装
+Embedding 服务器在所有项目间共享。每个请求携带 `dataDir` 参数路由到对应项目的数据库：
 
-```bash
-git clone https://github.com/MIMI180306/claude-persistent-memory.git
-cd claude-persistent-memory
-npm install
-```
-
-### 2. 配置
-
-```bash
-cp config.default.js config.js
-```
-
-编辑 `config.js`，设置 Azure OpenAI 凭据（或使用环境变量）：
-
-```bash
-export AZURE_OPENAI_ENDPOINT="https://your-resource.openai.azure.com"
-export AZURE_OPENAI_KEY="your-api-key"
-export AZURE_OPENAI_DEPLOYMENT="gpt-4.1"
-```
-
-### 3. 启动服务
-
-```bash
-# 终端 1：向量嵌入服务器（加载 bge-m3 模型，约 2GB 内存）
-npm run embedding-server
-
-# 终端 2：LLM 服务器（代理 Azure OpenAI）
-npm run llm-server
-```
-
-### 4. 配置 Claude Code
-
-在项目的 `.mcp.json` 中添加 MCP 服务器：
-
-```json
-{
-  "mcpServers": {
-    "memory": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["<path-to>/claude-persistent-memory/services/memory-mcp-server.js"]
-    }
-  }
-}
-```
-
-在项目的 `.claude/settings.json` 中添加 Hooks：
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [{
-      "type": "command",
-      "command": "node <path-to>/claude-persistent-memory/hooks/user-prompt-hook.js"
-    }],
-    "PreToolUse": [{
-      "type": "command",
-      "command": "node <path-to>/claude-persistent-memory/hooks/pre-tool-memory-hook.js"
-    }],
-    "PostToolUse": [{
-      "type": "command",
-      "command": "node <path-to>/claude-persistent-memory/hooks/post-tool-memory-hook.js"
-    }],
-    "PreCompact": [{
-      "type": "command",
-      "command": "node <path-to>/claude-persistent-memory/hooks/pre-compact-hook.js"
-    }],
-    "SessionEnd": [{
-      "type": "command",
-      "command": "node <path-to>/claude-persistent-memory/hooks/session-end-hook.js"
-    }]
-  }
-}
-```
+- **Embedding 模型** — 加载一次，所有项目共享（约 2GB 内存）
+- **数据库连接** — 按 `dataDir` 池化管理，首次访问时创建（约 5ms）
+- **完全隔离** — 在项目 A 中搜索永远不会返回项目 B 的记忆
 
 ## MCP 工具
 
@@ -175,50 +164,58 @@ npm run llm-server
 
 | Hook | 事件 | 超时 | 功能 |
 |------|------|------|------|
-| `user-prompt-hook.js` | UserPromptSubmit | 1500ms | 嵌入用户查询 → 搜索 → 通过 stdout 注入最相关的记忆 |
-| `pre-tool-memory-hook.js` | PreToolUse | 300ms | 嵌入工具上下文 → 搜索 → 通过 `additionalContext` 注入 |
-| `post-tool-memory-hook.js` | PostToolUse | 300ms | 嵌入工具上下文 + 结果 → 搜索 → 通过 `additionalContext` 注入 |
-| `pre-compact-hook.js` | PreCompact | 异步 | 启动 LLM 分析完整对话记录 → 提取记忆 |
+| `user-prompt-hook.js` | UserPromptSubmit | 1500ms | 嵌入用户查询，搜索，通过 stdout 注入最相关的记忆 |
+| `pre-tool-memory-hook.js` | PreToolUse | 300ms | 嵌入工具上下文，搜索，通过 `additionalContext` 注入 |
+| `post-tool-memory-hook.js` | PostToolUse | 300ms | 嵌入工具上下文 + 结果，搜索，通过 `additionalContext` 注入 |
+| `pre-compact-hook.js` | PreCompact | 异步 | 启动 LLM 分析完整对话记录，提取记忆 |
 | `session-end-hook.js` | SessionEnd | 异步 | 增量对话分析 + 聚类 + 成熟聚类合并 |
 
 ## 记忆类型
 
-| 类型 | 半衰期 | 用途 |
-|------|--------|------|
-| `fact` | 90 天 | 代码库的稳定事实 |
-| `decision` | 90 天 | 架构决策及其理由 |
-| `bug` | 60 天 | Bug 修复和根本原因 |
-| `pattern` | 90 天 | 常见代码模式 |
-| `context` | 30 天 | 会话特定上下文 |
-| `preference` | 60 天 | 用户工作流偏好 |
-| `skill` | 永不衰减 | 从成熟聚类晋升而来 |
+| 类型 | 用途 |
+|------|------|
+| `fact` | 代码库的稳定事实 |
+| `decision` | 架构决策及其理由 |
+| `bug` | Bug 修复和根本原因 |
+| `pattern` | 常见代码模式 |
+| `context` | 会话特定上下文 |
+| `preference` | 用户工作流偏好 |
+| `skill` | 从成熟聚类晋升而来 |
 
 ## 记忆生命周期
 
 ```
-1. 保存       → memory_save 或从对话记录自动提取
-2. 结构化     → LLM 转换为 <what>/<when>/<do>/<warn> XML
-3. 嵌入       → bge-m3 生成 1024 维向量
-4. 搜索       → BM25 + 向量相似度，融合排序
-5. 验证       → memory_validate 调整置信度 ±
-6. 聚类       → 相似记忆自动分组
-7. 晋升       → 成熟聚类 → 技能记忆
-8. 衰减       → 低置信度记忆随时间淡化
+保存       → memory_save 或从对话记录自动提取
+结构化     → LLM 转换为 <what>/<when>/<do>/<warn> XML
+嵌入       → bge-m3 生成 1024 维向量
+去重       → Jaccard 相似度 >= 0.95 → 更新已有记忆
+搜索       → 0.7 * 向量相似度 + 0.3 * BM25 归一化分数
+验证       → memory_validate 调整置信度 ±
+聚类       → 相似记忆自动分组
+合并       → 成熟聚类合并为单条高置信度记忆
 ```
+
+## 卸载
+
+```bash
+npx claude-persistent-memory-uninstall
+```
+
+或手动操作：删除 `.mcp.json` 中的 `memory` 条目、`.claude/settings.json` 中的 memory hooks，然后 `npm uninstall @alex900530/claude-persistent-memory`。`.claude-memory/` 数据目录会保留，如不需要请手动删除。
 
 ## 配置说明
 
-所有配置项在 `config.js` 中（从 `config.default.js` 复制）：
+所有配置项在 `config.default.js` 中（通过 `.claude-memory.config.js` 覆盖）：
 
 ```js
 module.exports = {
-  embeddingPort: 23811,          // 向量嵌入服务器 TCP 端口
+  embeddingPort: 23811,          // Embedding 服务器 TCP 端口
   llmPort: 23812,                // LLM 服务器 TCP 端口
-  dataDir: './data',             // memory.db 存储目录
+  dataDir: './data',             // memory.db 存储目录（每个项目独立）
   azure: {
-    endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',
-    apiKey: process.env.AZURE_OPENAI_KEY || '',
-    deployment: process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-4.1',
+    endpoint: process.env.AZURE_OPENAI_ENDPOINT,
+    apiKey: process.env.AZURE_OPENAI_KEY,
+    deployment: 'gpt-4-1',
   },
   embedding: {
     model: 'Xenova/bge-m3',     // 1024 维，8192 token 上下文
@@ -239,26 +236,26 @@ module.exports = {
 
 ```
 claude-persistent-memory/
-├── hooks/                        # Claude Code 生命周期 Hooks
+├── bin/
+│   ├── setup.js                  # postinstall + 交互式安装
+│   └── uninstall.js              # 卸载脚本
+├── hooks/
 │   ├── user-prompt-hook.js       # UserPromptSubmit → 记忆注入
 │   ├── pre-tool-memory-hook.js   # PreToolUse → 记忆注入
 │   ├── post-tool-memory-hook.js  # PostToolUse → 记忆注入
 │   ├── pre-compact-hook.js       # PreCompact → 对话分析
-│   └── session-end-hook.js       # SessionEnd → 聚类
-├── lib/                          # 核心库
-│   ├── memory-db.js              # SQLite + FTS5 + sqlite-vec
-│   ├── embedding-client.js       # 向量嵌入服务器 TCP 客户端
+│   └── session-end-hook.js       # SessionEnd → 聚类 + 合并
+├── lib/
+│   ├── memory-db.js              # SQLite + FTS5 + sqlite-vec + 连接池
+│   ├── embedding-client.js       # Embedding 服务器 TCP 客户端
 │   ├── llm-client.js             # LLM 服务器 TCP 客户端
 │   ├── compact-analyzer.js       # 对话记录 → 记忆提取
-│   └── utils.js                  # 工具函数
-├── services/                     # 后台服务
-│   ├── embedding-server.js       # TCP 向量嵌入服务（bge-m3）
-│   ├── llm-server.js             # TCP LLM 代理（Azure OpenAI）
-│   └── memory-mcp-server.js      # Claude Code MCP 服务器
-├── tools/
-│   └── rebuild-vectors.js        # 重建所有向量嵌入
-├── config.default.js             # 配置模板
-├── CLAUDE.md                     # Claude Code 项目指令
+│   └── utils.js
+├── services/
+│   ├── embedding-server.js       # 共享 Embedding 服务（bge-m3）
+│   ├── llm-server.js             # LLM 代理（Azure OpenAI）
+│   └── memory-mcp-server.js      # MCP 服务器（stdio，每项目独立进程）
+├── config.default.js
 └── package.json
 ```
 
@@ -266,14 +263,16 @@ claude-persistent-memory/
 
 - Node.js >= 18
 - macOS 或 Linux
-- 约 2GB 内存（用于加载 bge-m3 向量嵌入模型）
+- 约 2GB 内存（用于加载 bge-m3 Embedding 模型）
+- 约 2GB 磁盘空间（模型缓存于 `~/.cache/huggingface/transformers-js/`）
 - Azure OpenAI API 访问权限（用于 LLM 结构化）
 
 ## 注意事项
 
-- **LLM 提供商**：目前仅支持 Azure OpenAI。如需使用标准 OpenAI 或其他提供商，请修改 `services/llm-server.js`。
-- **端口**：向量嵌入和 LLM 服务器默认使用 TCP 23811 / 23812 端口，如有冲突请在 `config.js` 中修改。
-- **数据存储**：`data/` 目录（包含 `memory.db` 和日志）在首次运行时自动创建，已加入 gitignore。
+- **LLM 提供商**：目前仅支持 Azure OpenAI。如需使用其他提供商，请修改 `services/llm-server.js`。
+- **端口**：Embedding 和 LLM 服务器默认使用 TCP 23811 / 23812 端口，如有冲突请在配置中修改。
+- **多项目**：所有项目共享一个 Embedding 服务器进程。模型加载一次；数据库按 `dataDir` 池化管理。
+- **数据存储**：`.claude-memory/` 目录（包含 `memory.db` 和日志）在各项目中自动创建并已加入 gitignore。
 
 ## 参与贡献
 
@@ -281,4 +280,4 @@ claude-persistent-memory/
 
 ## 许可证
 
-[MIT](LICENSE) © MIMI180306
+[MIT](LICENSE)

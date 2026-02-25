@@ -39,16 +39,22 @@ async function handleRequest(data) {
   try {
     const request = JSON.parse(data);
     const startTime = Date.now();
+
+    // Switch to request-specified project database
+    if (request.dataDir) {
+      memoryDb.setActiveDataDir(request.dataDir);
+    }
+
     switch (request.action) {
       case 'search': {
-        log(`[REQ] action=search query=${str(request.query)} limit=${request.limit || 3}`);
+        log(`[REQ] action=search query=${str(request.query)} limit=${request.limit || 3} dataDir=${request.dataDir || 'default'}`);
         const results = await memoryDb.search(request.query, request.limit || 3, request.options || {});
         const duration = Date.now() - startTime;
         log(`[RES] action=search duration=${duration}ms results=${results.length} matches=${results.map(r => '#' + r.id + '(' + (r.vectorSimilarity != null ? r.vectorSimilarity.toFixed(3) : '?') + ')').join(',')}`);
         return { success: true, results };
       }
       case 'quickSearch': {
-        log(`[REQ] action=quickSearch query=${str(request.query)} limit=${request.limit || 3}`);
+        log(`[REQ] action=quickSearch query=${str(request.query)} limit=${request.limit || 3} dataDir=${request.dataDir || 'default'}`);
         const quickResults = memoryDb.quickSearch(request.query, request.limit || 3, request.options || {});
         const duration = Date.now() - startTime;
         log(`[RES] action=quickSearch duration=${duration}ms results=${quickResults.length} matches=${quickResults.map(r => '#' + r.id + '(' + (r.vectorSimilarity != null ? r.vectorSimilarity.toFixed(3) : '?') + ')').join(',')}`);

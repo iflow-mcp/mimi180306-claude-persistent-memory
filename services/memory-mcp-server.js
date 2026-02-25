@@ -30,6 +30,7 @@ const z = require('zod');
 
 // ============ Memory modules ============
 
+const config = require('../config');
 const memoryDb = require('../lib/memory-db');
 
 // Embedding client for hybrid search via embedding server
@@ -55,7 +56,7 @@ async function hybridSearch(query, limit, options = {}) {
   }
 
   if (useEmbeddingService) {
-    return embeddingClient.search(query, limit);
+    return embeddingClient.search(query, limit, options, config.dataDir);
   }
 
   // Fallback: inline hybrid search

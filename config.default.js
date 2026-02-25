@@ -14,7 +14,7 @@ module.exports = {
   azure: {
     endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',
     apiKey: process.env.AZURE_OPENAI_KEY || '',
-    deployment: process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-4.1',
+    deployment: process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-4-1',
     apiVersion: '2024-12-01-preview',
   },
 

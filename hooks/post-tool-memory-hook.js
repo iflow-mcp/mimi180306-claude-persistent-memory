@@ -65,7 +65,7 @@ function searchViaEmbedding(query, limit) {
     }, TIMEOUT_MS - 50);
 
     socket.connect(EMBEDDING_PORT, '127.0.0.1', () => {
-      socket.write(JSON.stringify({ action: 'search', query, limit }) + '\n');
+      socket.write(JSON.stringify({ action: 'search', query, limit, dataDir: config.dataDir }) + '\n');
     });
 
     socket.on('data', (data) => {

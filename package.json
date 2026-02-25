@@ -1,13 +1,32 @@
 {
-  "name": "persistent-memory",
-  "version": "1.0.0",
+  "name": "@alex900530/claude-persistent-memory",
+  "version": "1.1.1",
   "description": "Persistent memory system for Claude Code — hybrid BM25 + vector search, LLM-driven structuring, automatic clustering",
   "main": "lib/memory-db.js",
+  "bin": {
+    "claude-persistent-memory": "bin/setup.js",
+    "claude-persistent-memory-uninstall": "bin/uninstall.js"
+  },
   "scripts": {
+    "postinstall": "node bin/setup.js --postinstall",
+    "setup": "node bin/setup.js",
+    "preuninstall": "node bin/uninstall.js",
     "embedding-server": "node services/embedding-server.js",
     "llm-server": "node services/llm-server.js",
     "mcp-server": "node services/memory-mcp-server.js",
     "rebuild-vectors": "node tools/rebuild-vectors.js"
+  },
+  "files": [
+    "bin/",
+    "hooks/",
+    "lib/",
+    "services/",
+    "tools/",
+    "config.js",
+    "config.default.js"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org"
   },
   "engines": {
     "node": ">=18"
