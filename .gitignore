@@ -4,3 +4,6 @@ package-lock.json
 setup-github.sh
 .claude-memory/
 .claude-memory.config.js
+# claude-persistent-memory
+.claude/
+.mcp.json
